@@ -17,8 +17,12 @@ function parse(body) {
   const dailyPrice = toInt(body.daily_price);
   const stock = toInt(body.stock);
   if (categoryId === null || categoryId <= 0) throw new HttpError(400, 'Kategori wajib dipilih');
-  if (dailyPrice === null || dailyPrice < 0) throw new HttpError(400, 'Harga sewa harus angka bulat tidak negatif');
-  if (stock === null || stock < 0) throw new HttpError(400, 'Stok harus angka bulat tidak negatif');
+  if (dailyPrice === null || dailyPrice < 0 || dailyPrice > 2_000_000_000) {
+    throw new HttpError(400, 'Harga sewa harus angka bulat antara 0 sampai 2.000.000.000');
+  }
+  if (stock === null || stock < 0 || stock > 100_000) {
+    throw new HttpError(400, 'Stok harus angka bulat antara 0 sampai 100.000');
+  }
   return {
     category_id: categoryId,
     name: requireText(body.name, 'Nama alat', 150),

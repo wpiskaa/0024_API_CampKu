@@ -73,6 +73,9 @@ async function parseRental(req) {
   }
 
   const baseTotal = calcTotal(b.rent_date, b.due_date, eq[0].daily_price, quantity);
+  if (baseTotal > 2_000_000_000) {
+    throw new HttpError(400, 'Total biaya sewa melebihi batas maksimum yang diizinkan');
+  }
   let finalDueDate = b.due_date;
   let bonusDays = 0;
   let discountPercent = 0;
@@ -234,6 +237,9 @@ router.patch('/:id/status', adminOnly, asyncHandler(async (req, res) => {
 router.post('/:id/verify-booking', adminOnly, asyncHandler(async (req, res) => {
   const id = toInt(req.params.id);
   const current = await findOr404(id, req.user);
+  if (current.status !== 'dipesan') {
+    throw new HttpError(400, 'Hanya penyewaan berstatus Dipesan yang memerlukan verifikasi kode booking');
+  }
   const rawCode = String(req.body.booking_code || '').trim().toUpperCase();
   if (!rawCode) {
     throw new HttpError(400, 'Kode booking wajib dimasukkan atau dipindai melalui QR');
@@ -241,7 +247,7 @@ router.post('/:id/verify-booking', adminOnly, asyncHandler(async (req, res) => {
 
   // Cocokkan dengan salah satu kode booking milik pelanggan tersebut pada tanggal sewa yang sama
   const [sameDayRows] = await pool.query(
-    `${SELECT} WHERE r.customer_id = ? AND r.rent_date = ?`,
+    `${SELECT} WHERE r.customer_id = ? AND r.rent_date = ? AND r.status = 'dipesan'`,
     [current.customer_id, current.rent_date]
   );
   const sameDay = sameDayRows.map(decorateRental);
@@ -253,7 +259,7 @@ router.post('/:id/verify-booking', adminOnly, asyncHandler(async (req, res) => {
   }
 
   await pool.query(
-    'UPDATE rentals SET booking_verified = 1, processed_by = COALESCE(processed_by, ?) WHERE customer_id = ? AND rent_date = ?',
+    "UPDATE rentals SET booking_verified = 1, processed_by = COALESCE(processed_by, ?) WHERE customer_id = ? AND rent_date = ? AND status = 'dipesan'",
     [req.user.id, current.customer_id, current.rent_date]
   );
   res.json(await findOr404(id, req.user));
@@ -301,9 +307,15 @@ router.post('/:id/discount', adminOnly, asyncHandler(async (req, res) => {
   res.json(await findOr404(id, req.user));
 }));
 
-// Unggah foto kondisi sebelum disewa (Admin)
+// Unggah foto kondisi sebelum disewa (Admin, hanya saat status Dipesan dan sudah terverifikasi)
 router.post('/:id/pickup-photo', adminOnly, asyncHandler(async (req, res, next) => {
   req.rental = await findOr404(toInt(req.params.id), req.user);
+  if (req.rental.status !== 'dipesan') {
+    throw new HttpError(400, 'Foto kondisi sebelum disewa hanya dapat diunggah pada status Dipesan');
+  }
+  if (!req.rental.booking_verified) {
+    throw new HttpError(400, 'Wajib verifikasi QR / Kode Booking penyewa terlebih dahulu sebelum mengunggah foto');
+  }
   next();
 }), photoUpload('pickups'), asyncHandler(async (req, res) => {
   const photoPath = `uploads/pickups/${req.file.filename}`;
@@ -312,9 +324,12 @@ router.post('/:id/pickup-photo', adminOnly, asyncHandler(async (req, res, next) 
   res.json(await findOr404(req.rental.id, req.user));
 }));
 
-// Unggah foto kondisi saat dikembalikan (Admin)
+// Unggah foto kondisi saat dikembalikan (Admin, hanya saat status Disewa)
 router.post('/:id/return-photo', adminOnly, asyncHandler(async (req, res, next) => {
   req.rental = await findOr404(toInt(req.params.id), req.user);
+  if (req.rental.status !== 'disewa') {
+    throw new HttpError(400, 'Foto kondisi pengembalian hanya dapat diunggah pada status Disewa');
+  }
   next();
 }), photoUpload('returns'), asyncHandler(async (req, res) => {
   const photoPath = `uploads/returns/${req.file.filename}`;

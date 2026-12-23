@@ -47,4 +47,11 @@ test('FR-12: penanda Terlambat otomatis hanya untuk status disewa lewat jatuh te
   assert.match(todayStr(), /^\d{4}-\d{2}-\d{2}$/);
 });
 
+test('FR-16: penyamaran booking_code untuk Admin pada pesanan belum terverifikasi', () => {
+  const base = { id: 12, rent_date: '2026-12-01', due_date: '2026-12-03', daily_price: 50000, quantity: 1, late_fee: 0, return_date: null, status: 'dipesan', booking_verified: 0 };
+  assert.strictEqual(decorateRental(base).booking_code, 'CK-20261201-0012');
+  assert.strictEqual(decorateRental(base, { hideUnverifiedCode: true }).booking_code, null);
+  assert.strictEqual(decorateRental({ ...base, booking_verified: 1 }, { hideUnverifiedCode: true }).booking_code, 'CK-20261201-0012');
+});
+
 console.log(`\n${passed} tes lulus`);

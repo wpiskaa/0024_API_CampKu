@@ -37,7 +37,7 @@ router.post('/register', asyncHandler(async (req, res) => {
 
   if (!EMAIL_RE.test(email)) throw new HttpError(400, 'Format email tidak valid');
   if (!/^[0-9+\-\s]{8,25}$/.test(phone)) throw new HttpError(400, 'Nomor HP tidak valid');
-  if (password.length < 6) throw new HttpError(400, 'Password minimal 6 karakter');
+  if (password.trim().length < 6) throw new HttpError(400, 'Password minimal 6 karakter');
 
   const [dup] = await pool.query('SELECT id FROM users WHERE email = ?', [email]);
   if (dup.length) throw new HttpError(409, 'Email sudah terdaftar');
@@ -111,7 +111,7 @@ router.put('/me', authenticate, asyncHandler(async (req, res) => {
   const name = requireText(req.body.name, 'Nama', 100);
   const email = requireText(req.body.email, 'Email', 150).toLowerCase();
   const phone = optionalText(req.body.phone, 'Nomor HP', 25);
-  const address = optionalText(req.body.address, 'Alamat', 500);
+  const address = optionalText(req.body.address, 'Alamat', 255);
   const idNumber = optionalText(req.body.id_number, 'Nomor identitas', 50);
   const password = typeof req.body.password === 'string' ? req.body.password.trim() : '';
 
@@ -125,7 +125,7 @@ router.put('/me', authenticate, asyncHandler(async (req, res) => {
   await withTransaction(async (conn) => {
     if (password) {
       const hash = await bcrypt.hash(password, 10);
-      await conn.query('UPDATE users SET name = ?, email = ?, password_hash = ? WHERE id = ?', [
+      await conn.query('UPDATE users SET name = ?, email = ?, password_hash = ?, refresh_token = NULL WHERE id = ?', [
         name, email, hash, req.user.id,
       ]);
     } else {

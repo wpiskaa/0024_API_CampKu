@@ -21,7 +21,7 @@ router.get('/', asyncHandler(async (req, res) => {
            r.equipment_id, e.name AS equipment_name, e.daily_price,
            r.quantity, r.rent_date, r.due_date, r.return_date,
            r.total_price, r.discount_percent, r.bonus_days, r.late_fee, r.status,
-           r.pickup_photo_path, r.return_photo_path, r.created_at
+           r.booking_verified, r.pickup_photo_path, r.return_photo_path, r.created_at
       FROM rentals r
       JOIN customers c ON c.id = r.customer_id
       JOIN equipments e ON e.id = r.equipment_id
@@ -33,7 +33,7 @@ router.get('/', asyncHandler(async (req, res) => {
     ? await pool.query(rentalSql)
     : await pool.query(rentalSql, [req.user.id]);
 
-  const rentals = rentalRows.map(decorateRental);
+  const rentals = rentalRows.map((row) => decorateRental(row, { hideUnverifiedCode: isAdmin }));
 
   if (isAdmin) {
     // 1. Peringatan sewa terlambat (prioritas tertinggi)
@@ -50,13 +50,16 @@ router.get('/', asyncHandler(async (req, res) => {
       });
     }
 
-    // 2. Pesanan baru menunggu validasi & foto sebelum sewa
+    // 2. Pesanan baru menunggu validasi & foto sebelum sewa (jangan bocorkan booking_code jika belum terverifikasi)
     for (const r of rentals.filter((x) => x.status === 'dipesan')) {
+      const detail = r.booking_verified && r.booking_code
+        ? `Pesanan ${r.equipment_name} (${r.quantity} unit, kode ${r.booking_code}) terverifikasi, siap foto sebelum disewa.`
+        : `Pesanan ${r.equipment_name} (${r.quantity} unit) menunggu verifikasi QR / Kode Booking penyewa & foto sebelum disewa.`;
       notifications.push({
         id: `pending_${r.id}`,
         type: 'pending',
         title: `Menunggu Validasi • ${r.customer_name}`,
-        message: `Pesanan ${r.equipment_name} (${r.quantity} unit, kode ${r.booking_code}) perlu verifikasi & foto sebelum disewa.`,
+        message: detail,
         date: r.rent_date,
         rental_id: r.id,
         equipment_id: null,

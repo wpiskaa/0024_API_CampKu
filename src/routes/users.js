@@ -23,7 +23,7 @@ function parse(body, { passwordRequired }) {
   if (!['admin', 'penyewa'].includes(body.role)) throw new HttpError(400, 'Peran harus admin atau penyewa');
 
   const password = typeof body.password === 'string' ? body.password : '';
-  if ((passwordRequired || password) && password.length < 6) {
+  if ((passwordRequired || password) && password.trim().length < 6) {
     throw new HttpError(400, 'Password minimal 6 karakter');
   }
   const phone = optionalText(body.phone, 'Nomor HP', 25);
@@ -81,11 +81,16 @@ router.put('/:id', asyncHandler(async (req, res) => {
     } else {
       await conn.query('UPDATE users SET name = ?, email = ?, role = ? WHERE id = ?', [d.name, d.email, d.role, id]);
     }
-    // sinkronkan data pelanggan yang tertaut (nama & HP)
-    if (d.phone) {
-      await conn.query('UPDATE customers SET name = ?, phone = ? WHERE user_id = ?', [d.name, d.phone, id]);
-    } else {
-      await conn.query('UPDATE customers SET name = ? WHERE user_id = ?', [d.name, id]);
+    // sinkronkan data pelanggan yang tertaut (nama & HP); buat otomatis jika peran diubah ke penyewa
+    const [existingCust] = await conn.query('SELECT id FROM customers WHERE user_id = ?', [id]);
+    if (existingCust.length) {
+      if (d.phone) {
+        await conn.query('UPDATE customers SET name = ?, phone = ? WHERE user_id = ?', [d.name, d.phone, id]);
+      } else {
+        await conn.query('UPDATE customers SET name = ? WHERE user_id = ?', [d.name, id]);
+      }
+    } else if (d.role === 'penyewa') {
+      await conn.query('INSERT INTO customers (user_id, name, phone) VALUES (?, ?, ?)', [id, d.name, d.phone || '-']);
     }
   });
   res.json(await findOr404(id));
