@@ -1,0 +1,783 @@
+openapi: 3.0.3
+info:
+  title: CampKu - Sistem Rental Alat Camping REST API
+  version: 1.5.0
+  description: >
+    Spesifikasi OpenAPI 3.0 lengkap untuk Backend REST API CampKu (Repository 0024_API_CampKu).
+    Seluruh endpoint selain register, login, dan refresh wajib menyertakan header
+    Authorization: Bearer <access_token>. Format respons error seragam: { "message": "..." }.
+  contact:
+    name: Hafiz Kurniawan (CampKu)
+    url: https://github.com/wpiskaa/0024_API_CampKu
+
+servers:
+  - url: http://localhost:3000
+    description: Server Lokal (USB adb reverse / Desktop)
+  - url: http://10.0.2.2:3000
+    description: Android Emulator Default Host
+
+tags:
+  - name: Health
+    description: Status layanan API
+  - name: Auth
+    description: Autentikasi, manajemen sesi JWT & profil akun sendiri (FR-01, FR-02, FR-03)
+  - name: Categories
+    description: Manajemen CRUDS kategori alat (FR-05)
+  - name: Equipments
+    description: Manajemen CRUDS alat camping, 5 alat populer & unggah foto (FR-04, FR-14)
+  - name: Customers
+    description: Manajemen CRUDS pelanggan khusus Admin (FR-06)
+  - name: Rentals
+    description: Manajemen CRUDS penyewaan, verifikasi QR/kode booking, stok atomik, diskon, bonus, foto & denda (FR-07, FR-09..FR-12, FR-16, FR-19)
+  - name: Users
+    description: Manajemen CRUDS akun pengguna khusus Admin (FR-08)
+  - name: Dashboard
+    description: Ringkasan dashboard & laporan pendapatan 6 bulan khusus Admin (FR-15)
+  - name: Notifications
+    description: Pusat notifikasi in-app untuk Admin dan Penyewa (FR-15)
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access token JWT berumur 15 menit dari /api/auth/login atau /api/auth/refresh
+
+  schemas:
+    MessageResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          example: Operasi berhasil
+
+    ErrorResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          example: Data tidak valid
+
+    User:
+      type: object
+      properties:
+        id: { type: integer, example: 1 }
+        name: { type: string, example: Administrator }
+        email: { type: string, format: email, example: admin@campku.com }
+        role: { type: string, enum: [admin, penyewa], example: admin }
+        phone: { type: string, nullable: true, example: "081234567890" }
+        address: { type: string, nullable: true, example: "Jl. Kaliurang KM 7, Yogyakarta" }
+        id_number: { type: string, nullable: true, example: "3404010101010001" }
+        created_at: { type: string, format: date-time }
+
+    LoginResponse:
+      type: object
+      properties:
+        access_token: { type: string }
+        refresh_token: { type: string }
+        user: { $ref: '#/components/schemas/User' }
+
+    Category:
+      type: object
+      properties:
+        id: { type: integer, example: 1 }
+        name: { type: string, example: Tenda }
+        description: { type: string, nullable: true, example: Tenda camping berbagai kapasitas }
+        equipment_count: { type: integer, example: 2 }
+
+    Equipment:
+      type: object
+      properties:
+        id: { type: integer, example: 1 }
+        category_id: { type: integer, example: 1 }
+        category_name: { type: string, example: Tenda }
+        name: { type: string, example: Tenda Dome Kapasitas 4 }
+        daily_price: { type: integer, example: 60000 }
+        stock: { type: integer, example: 5 }
+        description: { type: string, nullable: true }
+        photo_path: { type: string, nullable: true, example: uploads/equipments/seed-tenda-4.jpg }
+        rent_count: { type: integer, example: 12 }
+
+    Customer:
+      type: object
+      properties:
+        id: { type: integer, example: 1 }
+        user_id: { type: integer, nullable: true, example: 2 }
+        name: { type: string, example: Fathur Rahman }
+        phone: { type: string, example: "08990018179" }
+        address: { type: string, nullable: true }
+        id_number: { type: string, nullable: true }
+
+    Rental:
+      type: object
+      properties:
+        id: { type: integer, example: 5 }
+        customer_id: { type: integer, example: 1 }
+        customer_name: { type: string, example: Fathur Rahman }
+        customer_phone: { type: string, nullable: true }
+        equipment_id: { type: integer, example: 1 }
+        equipment_name: { type: string, example: Tenda Dome Kapasitas 4 }
+        daily_price: { type: integer, example: 60000 }
+        equipment_photo: { type: string, nullable: true }
+        processed_by: { type: integer, nullable: true }
+        processed_by_name: { type: string, nullable: true }
+        quantity: { type: integer, example: 2 }
+        rent_date: { type: string, format: date, example: "2026-12-23" }
+        due_date: { type: string, format: date, example: "2026-12-25" }
+        return_date: { type: string, format: date, nullable: true }
+        days: { type: integer, example: 2 }
+        total_price: { type: integer, example: 240000 }
+        discount_percent: { type: integer, minimum: 0, maximum: 100, example: 0 }
+        discount_amount: { type: integer, example: 0 }
+        bonus_days: { type: integer, example: 0 }
+        late_fee: { type: integer, example: 0 }
+        is_late: { type: boolean, example: false }
+        late_days: { type: integer, example: 0 }
+        status: { type: string, enum: [dipesan, disewa, dikembalikan], example: dipesan }
+        booking_verified: { type: boolean, example: false }
+        booking_code:
+          type: string
+          nullable: true
+          example: CK-20261223-0005
+          description: Disamarkan (null) bagi Admin jika status dipesan dan booking_verified = false
+        pickup_photo_path: { type: string, nullable: true }
+        return_photo_path: { type: string, nullable: true }
+
+    DashboardSummary:
+      type: object
+      properties:
+        total_equipment: { type: integer }
+        available_equipment: { type: integer }
+        available_stock: { type: integer }
+        pending_rentals: { type: integer }
+        active_rentals: { type: integer }
+        late_rentals: { type: integer }
+        returned_rentals: { type: integer }
+        total_customers: { type: integer }
+
+    RevenueReport:
+      type: object
+      properties:
+        total_revenue: { type: integer }
+        total_late_fees: { type: integer }
+        grand_total: { type: integer }
+        completed_revenue: { type: integer }
+        active_revenue: { type: integer }
+        pending_revenue: { type: integer }
+        total_discounts: { type: integer }
+        total_transactions: { type: integer }
+        monthly_revenue:
+          type: array
+          items:
+            type: object
+            properties:
+              month: { type: string, example: "2026-12" }
+              label: { type: string, example: Des 26 }
+              revenue: { type: integer }
+              late_fee: { type: integer }
+              total: { type: integer }
+              count: { type: integer }
+        top_equipments:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: integer }
+              name: { type: string }
+              category_name: { type: string }
+              rent_count: { type: integer }
+              total_units: { type: integer }
+              total_revenue: { type: integer }
+
+    AppNotification:
+      type: object
+      properties:
+        id: { type: string, example: pending_5 }
+        type: { type: string, enum: [late, pending, stock, rented, returned] }
+        title: { type: string }
+        message: { type: string }
+        date: { type: string }
+        rental_id: { type: integer, nullable: true }
+        equipment_id: { type: integer, nullable: true }
+        urgent: { type: boolean }
+
+paths:
+  /:
+    get:
+      tags: [Health]
+      summary: Cek status kesehatan API
+      responses:
+        "200":
+          description: Server aktif
+
+  /api/auth/register:
+    post:
+      tags: [Auth]
+      summary: Registrasi akun penyewa baru (FR-01)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, phone, password]
+              properties:
+                name: { type: string, maxLength: 100 }
+                email: { type: string, format: email, maxLength: 150 }
+                phone: { type: string, minLength: 8, maxLength: 25 }
+                password: { type: string, minLength: 6 }
+      responses:
+        "201": { description: Registrasi berhasil }
+        "400": { description: Validasi gagal, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        "409": { description: Email sudah terdaftar }
+
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      summary: Login pengguna dan peroleh JWT access + refresh token (FR-02)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        "200": { description: Login berhasil, content: { application/json: { schema: { $ref: '#/components/schemas/LoginResponse' } } } }
+        "401": { description: Email atau password salah }
+
+  /api/auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Tukar & rotasi refresh token menjadi pasangan token baru (FR-03)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refresh_token]
+              properties:
+                refresh_token: { type: string }
+      responses:
+        "200": { description: Token baru diterbitkan }
+        "401": { description: Refresh token tidak valid atau kedaluwarsa }
+
+  /api/auth/logout:
+    post:
+      tags: [Auth]
+      security: [{ bearerAuth: [] }]
+      summary: Logout dan hapus refresh token aktif di server (FR-03)
+      responses:
+        "200": { description: Logout berhasil, content: { application/json: { schema: { $ref: '#/components/schemas/MessageResponse' } } } }
+
+  /api/auth/me:
+    get:
+      tags: [Auth]
+      security: [{ bearerAuth: [] }]
+      summary: Ambil profil akun sendiri
+      responses:
+        "200": { description: Data profil, content: { application/json: { schema: { $ref: '#/components/schemas/User' } } } }
+    put:
+      tags: [Auth]
+      security: [{ bearerAuth: [] }]
+      summary: Ubah profil, kontak, alamat (maks 255), identitas & password sendiri
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email]
+              properties:
+                name: { type: string, maxLength: 100 }
+                email: { type: string, format: email, maxLength: 150 }
+                phone: { type: string, nullable: true }
+                address: { type: string, maxLength: 255, nullable: true }
+                id_number: { type: string, maxLength: 50, nullable: true }
+                password: { type: string, minLength: 6, nullable: true }
+      responses:
+        "200": { description: Profil diperbarui, content: { application/json: { schema: { $ref: '#/components/schemas/User' } } } }
+        "400": { description: Input tidak valid }
+        "409": { description: Email sudah dipakai akun lain }
+
+  /api/categories:
+    get:
+      tags: [Categories]
+      security: [{ bearerAuth: [] }]
+      summary: Daftar dan cari kategori (kategori Lainnya diurutkan terakhir)
+      parameters:
+        - name: search
+          in: query
+          schema: { type: string }
+      responses:
+        "200": { description: Daftar kategori, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Category' } } } } }
+    post:
+      tags: [Categories]
+      security: [{ bearerAuth: [] }]
+      summary: Tambah kategori baru (Admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, maxLength: 100 }
+                description: { type: string, maxLength: 255, nullable: true }
+      responses:
+        "201": { description: Kategori dibuat }
+        "403": { description: Khusus Admin }
+        "409": { description: Nama kategori sudah ada }
+
+  /api/categories/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: integer }
+    get:
+      tags: [Categories]
+      security: [{ bearerAuth: [] }]
+      summary: Detail kategori
+      responses:
+        "200": { description: Detail kategori }
+        "404": { description: Tidak ditemukan }
+    put:
+      tags: [Categories]
+      security: [{ bearerAuth: [] }]
+      summary: Ubah kategori (Admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, maxLength: 100 }
+                description: { type: string, maxLength: 255, nullable: true }
+      responses:
+        "200": { description: Kategori diperbarui }
+    delete:
+      tags: [Categories]
+      security: [{ bearerAuth: [] }]
+      summary: Hapus kategori (Admin, ditolak 409 jika masih dipakai alat)
+      responses:
+        "200": { description: Kategori dihapus }
+        "409": { description: Masih dipakai alat }
+
+  /api/equipments:
+    get:
+      tags: [Equipments]
+      security: [{ bearerAuth: [] }]
+      summary: Daftar, cari, dan filter kategori alat (FR-04)
+      parameters:
+        - name: search
+          in: query
+          schema: { type: string }
+        - name: category_id
+          in: query
+          schema: { type: integer }
+      responses:
+        "200": { description: Daftar alat, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Equipment' } } } } }
+    post:
+      tags: [Equipments]
+      security: [{ bearerAuth: [] }]
+      summary: Tambah alat baru (Admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [category_id, name, daily_price, stock]
+              properties:
+                category_id: { type: integer }
+                name: { type: string, maxLength: 150 }
+                daily_price: { type: integer, minimum: 0, maximum: 2000000000 }
+                stock: { type: integer, minimum: 0, maximum: 100000 }
+                description: { type: string, maxLength: 5000, nullable: true }
+      responses:
+        "201": { description: Alat dibuat }
+
+  /api/equipments/popular:
+    get:
+      tags: [Equipments]
+      security: [{ bearerAuth: [] }]
+      summary: Daftar 5 alat paling sering disewa
+      responses:
+        "200": { description: Daftar alat populer }
+
+  /api/equipments/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: integer }
+    get:
+      tags: [Equipments]
+      security: [{ bearerAuth: [] }]
+      summary: Detail alat
+      responses:
+        "200": { description: Detail alat }
+    put:
+      tags: [Equipments]
+      security: [{ bearerAuth: [] }]
+      summary: Ubah data alat (Admin)
+      responses:
+        "200": { description: Alat diperbarui }
+    delete:
+      tags: [Equipments]
+      security: [{ bearerAuth: [] }]
+      summary: Hapus alat (Admin, ditolak 409 jika punya riwayat sewa)
+      responses:
+        "200": { description: Alat dihapus }
+        "409": { description: Masih memiliki riwayat sewa }
+
+  /api/equipments/{id}/photo:
+    post:
+      tags: [Equipments]
+      security: [{ bearerAuth: [] }]
+      summary: Unggah foto alat (Admin, multipart field photo, maks 5 MB, JPG/PNG/WEBP)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                photo: { type: string, format: binary }
+      responses:
+        "200": { description: Foto alat tersimpan }
+
+  /api/customers:
+    get:
+      tags: [Customers]
+      security: [{ bearerAuth: [] }]
+      summary: Daftar & cari pelanggan berdasarkan nama/HP (Admin)
+      parameters:
+        - name: search
+          in: query
+          schema: { type: string }
+      responses:
+        "200": { description: Daftar pelanggan }
+    post:
+      tags: [Customers]
+      security: [{ bearerAuth: [] }]
+      summary: Tambah pelanggan baru (Admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, phone]
+              properties:
+                name: { type: string, maxLength: 100 }
+                phone: { type: string, minLength: 8, maxLength: 25 }
+                address: { type: string, maxLength: 255, nullable: true }
+                id_number: { type: string, maxLength: 50, nullable: true }
+      responses:
+        "201": { description: Pelanggan dibuat }
+
+  /api/customers/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: integer }
+    get:
+      tags: [Customers]
+      security: [{ bearerAuth: [] }]
+      summary: Detail pelanggan (Admin)
+      responses:
+        "200": { description: Detail pelanggan }
+    put:
+      tags: [Customers]
+      security: [{ bearerAuth: [] }]
+      summary: Ubah data pelanggan (Admin)
+      responses:
+        "200": { description: Pelanggan diperbarui }
+    delete:
+      tags: [Customers]
+      security: [{ bearerAuth: [] }]
+      summary: Hapus pelanggan (Admin, ditolak 409 jika punya riwayat sewa)
+      responses:
+        "200": { description: Pelanggan dihapus }
+
+  /api/rentals:
+    get:
+      tags: [Rentals]
+      security: [{ bearerAuth: [] }]
+      summary: Daftar penyewaan (cari nama/alat/kode, filter status)
+      parameters:
+        - name: search
+          in: query
+          schema: { type: string }
+        - name: status
+          in: query
+          schema: { type: string, enum: [dipesan, disewa, dikembalikan, terlambat] }
+      responses:
+        "200": { description: Daftar penyewaan, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Rental' } } } } }
+    post:
+      tags: [Rentals]
+      security: [{ bearerAuth: [] }]
+      summary: Buat penyewaan baru (status awal dipesan; Admin otomatis booking_verified=1, Penyewa=0)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [equipment_id, quantity, rent_date, due_date]
+              properties:
+                customer_id: { type: integer, description: Wajib untuk Admin; otomatis untuk Penyewa }
+                equipment_id: { type: integer }
+                quantity: { type: integer, minimum: 1 }
+                rent_date: { type: string, format: date }
+                due_date: { type: string, format: date }
+                discount_percent: { type: integer, minimum: 0, maximum: 100 }
+                bonus_day: { type: boolean }
+      responses:
+        "201": { description: Penyewaan dibuat, content: { application/json: { schema: { $ref: '#/components/schemas/Rental' } } } }
+
+  /api/rentals/code/{code}:
+    get:
+      tags: [Rentals]
+      security: [{ bearerAuth: [] }]
+      summary: Cari & validasi penyewaan berdasarkan Kode Booking (CK-YYYYMMDD-XXXX)
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Data penyewaan ditemukan }
+        "404": { description: Kode booking tidak cocok }
+
+  /api/rentals/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: integer }
+    get:
+      tags: [Rentals]
+      security: [{ bearerAuth: [] }]
+      summary: Detail penyewaan
+      responses:
+        "200": { description: Detail penyewaan, content: { application/json: { schema: { $ref: '#/components/schemas/Rental' } } } }
+    put:
+      tags: [Rentals]
+      security: [{ bearerAuth: [] }]
+      summary: Ubah data penyewaan (Admin, hanya saat status dipesan)
+      responses:
+        "200": { description: Penyewaan diperbarui }
+    delete:
+      tags: [Rentals]
+      security: [{ bearerAuth: [] }]
+      summary: Hapus penyewaan (Admin; jika status disewa stok otomatis dikembalikan)
+      responses:
+        "200": { description: Penyewaan dihapus }
+
+  /api/rentals/{id}/verify-booking:
+    post:
+      tags: [Rentals]
+      security: [{ bearerAuth: [] }]
+      summary: Verifikasi wajib QR / Kode Booking oleh Kasir/Admin (FR-16)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [booking_code]
+              properties:
+                booking_code: { type: string, example: CK-20261223-0005 }
+      responses:
+        "200": { description: Pesanan terverifikasi }
+        "400": { description: Kode booking tidak cocok atau bukan status dipesan }
+
+  /api/rentals/{id}/status:
+    patch:
+      tags: [Rentals]
+      security: [{ bearerAuth: [] }]
+      summary: Ubah status (disewa / dikembalikan), stok atomik & hitung denda 100%/hari (FR-10..FR-12)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [disewa, dikembalikan] }
+      responses:
+        "200": { description: Status diperbarui }
+        "400": { description: Belum terverifikasi, foto wajib belum diunggah, atau stok kurang }
+
+  /api/rentals/{id}/discount:
+    post:
+      tags: [Rentals]
+      security: [{ bearerAuth: [] }]
+      summary: Terapkan diskon 0–100% (Admin, FR-19)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [discount_percent]
+              properties:
+                discount_percent: { type: integer, minimum: 0, maximum: 100 }
+      responses:
+        "200": { description: Diskon diterapkan }
+
+  /api/rentals/{id}/bonus-day:
+    post:
+      tags: [Rentals]
+      security: [{ bearerAuth: [] }]
+      summary: Berikan bonus +1 hari gratis untuk sewa minimal 2 hari (Admin, FR-19)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "200": { description: Bonus +1 hari diberikan }
+        "400": { description: Durasi < 2 hari atau sudah pernah dapat bonus }
+
+  /api/rentals/{id}/pickup-photo:
+    post:
+      tags: [Rentals]
+      security: [{ bearerAuth: [] }]
+      summary: Unggah foto kondisi sebelum disewa (Admin, wajib status dipesan & terverifikasi)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                photo: { type: string, format: binary }
+      responses:
+        "200": { description: Foto pickup tersimpan }
+
+  /api/rentals/{id}/return-photo:
+    post:
+      tags: [Rentals]
+      security: [{ bearerAuth: [] }]
+      summary: Unggah foto kondisi saat dikembalikan (Admin, wajib status disewa)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                photo: { type: string, format: binary }
+      responses:
+        "200": { description: Foto pengembalian tersimpan }
+
+  /api/users:
+    get:
+      tags: [Users]
+      security: [{ bearerAuth: [] }]
+      summary: Daftar & cari pengguna (Admin, FR-08)
+      parameters:
+        - name: search
+          in: query
+          schema: { type: string }
+      responses:
+        "200": { description: Daftar pengguna }
+    post:
+      tags: [Users]
+      security: [{ bearerAuth: [] }]
+      summary: Tambah akun pengguna baru (Admin)
+      responses:
+        "201": { description: Pengguna dibuat }
+
+  /api/users/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: integer }
+    get:
+      tags: [Users]
+      security: [{ bearerAuth: [] }]
+      summary: Detail pengguna (Admin)
+      responses:
+        "200": { description: Detail pengguna }
+    put:
+      tags: [Users]
+      security: [{ bearerAuth: [] }]
+      summary: Ubah data/peran pengguna (Admin; proteksi ubah peran akun sendiri)
+      responses:
+        "200": { description: Pengguna diperbarui }
+    delete:
+      tags: [Users]
+      security: [{ bearerAuth: [] }]
+      summary: Hapus pengguna (Admin; proteksi hapus akun sendiri)
+      responses:
+        "200": { description: Pengguna dihapus }
+
+  /api/dashboard:
+    get:
+      tags: [Dashboard]
+      security: [{ bearerAuth: [] }]
+      summary: Ringkasan metrik operasional rental (Admin, FR-15)
+      responses:
+        "200": { description: Ringkasan dashboard, content: { application/json: { schema: { $ref: '#/components/schemas/DashboardSummary' } } } }
+
+  /api/dashboard/reports:
+    get:
+      tags: [Dashboard]
+      security: [{ bearerAuth: [] }]
+      summary: Laporan pendapatan, grafik 6 bulan & 5 alat paling menguntungkan (Admin, FR-15)
+      responses:
+        "200": { description: Laporan pendapatan, content: { application/json: { schema: { $ref: '#/components/schemas/RevenueReport' } } } }
+
+  /api/notifications:
+    get:
+      tags: [Notifications]
+      security: [{ bearerAuth: [] }]
+      summary: Daftar notifikasi in-app sesuai peran Admin / Penyewa (FR-15)
+      responses:
+        "200": { description: Daftar notifikasi, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/AppNotification' } } } } }

@@ -4,6 +4,7 @@ Backend REST API untuk aplikasi Android **CampKu** (Sistem Rental Alat Camping) 
 
 - **Mobile Repository**: [`0024_CampKu`](https://github.com/wpiskaa/0024_CampKu)
 - **API Repository**: [`0024_API_CampKu`](https://github.com/wpiskaa/0024_API_CampKu)
+- **Dokumentasi OpenAPI / Swagger**: [`CampKu_OpenAPI_Swagger.yaml`](CampKu_OpenAPI_Swagger.yaml) (OpenAPI 3.0.3 — dapat dibuka di Swagger Editor atau diimpor ke Postman)
 
 ## Struktur Proyek
 
@@ -35,6 +36,7 @@ Backend REST API untuk aplikasi Android **CampKu** (Sistem Rental Alat Camping) 
 ├── test/
 │   └── logic.test.js         Unit test logika biaya, denda, tanggal, terlambat & FR-16
 ├── uploads/equipments/       Gambar contoh alat camping bawaan
+├── CampKu_OpenAPI_Swagger.yaml  Spesifikasi OpenAPI 3.0.3 (Swagger / Postman)
 ├── .env.example              Contoh konfigurasi environment
 └── package.json
 ```
